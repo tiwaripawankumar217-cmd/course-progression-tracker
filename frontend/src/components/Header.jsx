@@ -1,4 +1,5 @@
 import React from 'react';
+import { getProgressDownloadUrl } from '../services/api';
 
 export default function Header({ onOpenGuide }) {
   return (
@@ -58,7 +59,7 @@ export default function Header({ onOpenGuide }) {
             </button>
           )}
           <a
-            href="/progress/download"
+            href={getProgressDownloadUrl()}
             download="course_progression.xlsx"
             style={{
               fontSize: '0.825rem',

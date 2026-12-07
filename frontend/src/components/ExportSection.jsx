@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { exportProgressionExcel, updateProgressionExcel } from '../services/api';
+import { exportProgressionExcel, updateProgressionExcel, getProgressDownloadUrl } from '../services/api';
 
 export default function ExportSection({ progression }) {
   const [exporting, setExporting] = useState(false);
@@ -131,7 +131,7 @@ export default function ExportSection({ progression }) {
       }}>
         {/* Button 1: Download Direct Saved Progression */}
         <a
-          href="/progress/download"
+          href={getProgressDownloadUrl()}
           download="course_progression.xlsx"
           style={{
             backgroundColor: '#1E40AF',

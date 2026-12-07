@@ -4,7 +4,11 @@
  * NO external API keys or secrets are stored in or sent by the frontend.
  */
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || '';
+const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+
+export function getProgressDownloadUrl() {
+  return `${API_BASE_URL}/progress/download`;
+}
 
 async function handleResponse(response) {
   if (!response.ok) {
