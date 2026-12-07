@@ -113,8 +113,29 @@ class GeminiLectureAnalysisService(BaseLectureAnalysisService):
     Strictly checks API keys, prepares grounded context, and applies hallucination guards.
     """
 
-    def __init__(self, model_name: str = "gemini-2.5-flash"):
+    FALLBACK_MODELS = (
+        "gemini-3.5-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.6-flash",
+        "gemini-3.7-flash",
+    )
+
+    def __init__(self, model_name: str = "gemini-3.5-flash"):
         self.model_name = os.getenv("GEMINI_MODEL", model_name)
+
+    @staticmethod
+    def _extract_response_text(ai_response: Any) -> str:
+        """Extracts plain text from string or structured block list responses."""
+        content = ai_response.content if hasattr(ai_response, "content") else ai_response
+        if isinstance(content, list):
+            parts = []
+            for item in content:
+                if isinstance(item, dict) and item.get("type") == "text":
+                    parts.append(item.get("text", ""))
+                elif isinstance(item, str):
+                    parts.append(item)
+            return "\n".join(parts)
+        return str(content)
 
     def analyze_lecture(
         self,
@@ -137,17 +158,36 @@ class GeminiLectureAnalysisService(BaseLectureAnalysisService):
         materials = materials or []
         context = ContextBuilder.build_prompt_context(curriculum, transcript, materials)
 
-        # Call Gemini model
+        # Call Gemini model (with fallback on retired 404 or transient 503 models)
+        candidate_models = [self.model_name] + [
+            m for m in self.FALLBACK_MODELS if m != self.model_name
+        ]
         try:
             from langchain_google_genai import ChatGoogleGenerativeAI
-            llm = ChatGoogleGenerativeAI(
-                model=self.model_name,
-                google_api_key=api_key,
-                temperature=0.0,
-            )
             prompt = f"{ANALYSIS_SYSTEM_PROMPT}\n\n{context}\n\nJSON Output:"
-            ai_response = llm.invoke(prompt)
-            raw_text = ai_response.content if hasattr(ai_response, "content") else str(ai_response)
+            ai_response = None
+            last_exc: Optional[Exception] = None
+
+            for model_id in candidate_models:
+                try:
+                    llm = ChatGoogleGenerativeAI(
+                        model=model_id,
+                        google_api_key=api_key,
+                        temperature=0.0,
+                    )
+                    ai_response = llm.invoke(prompt)
+                    break
+                except Exception as exc:
+                    last_exc = exc
+                    msg = str(exc)
+                    if any(code in msg for code in ("404", "NOT_FOUND", "503", "UNAVAILABLE")):
+                        continue
+                    raise
+
+            if ai_response is None and last_exc is not None:
+                raise last_exc
+
+            raw_text = self._extract_response_text(ai_response)
 
             # Strip markdown json code block fences if present
             cleaned_json = raw_text.strip()
